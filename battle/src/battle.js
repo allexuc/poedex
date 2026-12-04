@@ -346,6 +346,7 @@
         evs: Object.fromEntries(STAT_IDS.map((k, i) => [k, (x.evs || [])[i] || 0])),
         ivs: Object.fromEntries(STAT_IDS.map((k, i) => [k, Number.isInteger((x.ivs || [])[i]) ? x.ivs[i] : 31])) }, g, []);
       if (y && x.note) y.note = String(x.note);
+      if (y && x.lock) y.lock = true;        // おまかせで作り直しても残す（固定）
       return y;
     }).filter(Boolean).slice(0, 6);
   }
@@ -497,21 +498,32 @@
     save();
   }
 
+  const LOCK_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor"/>' +
+    '<path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
+  const LOCK_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="2"/>' +
+    '<path d="M8 10.5V8a4 4 0 0 1 7.6-1.7" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>';
   function renderTeam(tid) {
     const tm = teamById(tid), t = tm.sets, G = GD[tm.game];
     let h = bar(tm.name, '#/teams', 'チーム一覧') +
       `<div class="field"><span class="flab">チームの名前（${ruleLabel(tm.game, tm.rule)}）</span>` +
-      `<input class="tname" id="t-name" value="${esc(tm.name)}" maxlength="40" autocomplete="off" aria-label="チームの名前"></div><ul class="slots">`;
+      `<input class="tname" id="t-name" value="${esc(tm.name)}" maxlength="40" autocomplete="off" aria-label="チームの名前"></div><ul class="slots lockable">`;
     t.forEach((s, i) => {
       const sp = G.byPs.get(s.sp);
-      h += `<li><a class="slot" href="#/set/${tid}/${i}"><span class="top">${esc(sp[SP_DISP])}<span class="types">${tt(sp[SP_T1])}${sp[SP_T2] >= 0 ? tt(sp[SP_T2]) : ''}</span></span>` +
+      h += `<li class="${s.lock ? 'locked' : ''}"><a class="slot" href="#/set/${tid}/${i}"><span class="top">${esc(sp[SP_DISP])}<span class="types">${tt(sp[SP_T1])}${sp[SP_T2] >= 0 ? tt(sp[SP_T2]) : ''}</span></span>` +
         `<span class="meta">${s.note ? `<b>${esc(s.note)}</b>・` : ''}${esc(jaAbil(s.ability))}・${s.item ? esc(jaItem(s.item)) : '持ち物なし'}${G.tera && s.tera ? `・テラス ${esc(jaType(s.tera))}` : ''}</span>` +
-        `<span class="mv">${[0, 1, 2, 3].map(k => `<span>${s.moves[k] ? esc(jaMove(s.moves[k])) : '—'}</span>`).join('')}</span></a></li>`;
+        `<span class="mv">${[0, 1, 2, 3].map(k => `<span>${s.moves[k] ? esc(jaMove(s.moves[k])) : '—'}</span>`).join('')}</span></a>` +
+        `<button type="button" class="lockbtn" data-lock="${i}" data-locktid="${tid}" aria-pressed="${!!s.lock}" aria-label="${esc(sp[SP_DISP])}を固定（おまかせで作り直しても残す）">` +
+        `${s.lock ? LOCK_ON : LOCK_OFF}<span>固定</span></button></li>`;
     });
     if (t.length < 6) h += `<li><a class="slot empty" href="#/set/${tid}/${t.length}/pick/sp">＋ ポケモンを追加</a></li>`;
-    h += `</ul>${teamInfo(t, tm.game)}<div class="opts">` +
+    const nLock = t.filter(s => s.lock).length;
+    h += '</ul>' + (t.length ? `<p class="fine lockhint" id="lock-hint">${nLock
+      ? `固定した ${nLock} 匹は、「おまかせで作り直す」で変わりません（残りの枠だけを、固定したポケモンとの相性を見て選び直します）。`
+      : '右の「固定」を押したポケモンは、「おまかせで作り直す」を押しても変わりません。'}</p>` : '') +
+      `${teamInfo(t, tm.game)}<div class="opts">` +
       `<button type="button" class="btn ink" data-useteam="${tid}">このチームで対戦</button><button type="button" class="btn" data-simteam="${tid}">連戦する</button>` +
-      `<button type="button" class="btn" data-dupteam="${tid}">複製</button><button type="button" class="btn" data-autoteam="${tid}">おまかせで作り直す</button>` +
+      `<button type="button" class="btn" data-dupteam="${tid}">複製</button><button type="button" class="btn" data-autoteam="${tid}"${nLock >= 6 ? ' disabled' : ''}>` +
+      `${nLock >= 6 ? 'おまかせで作り直す（全員固定中）' : 'おまかせで作り直す'}</button>` +
       `<button type="button" class="btn warn" data-delteam="${tid}">このチームを削除</button></div>`;
     h += recordHTML(tm, 'team');
     h += '<h2 class="sec">テキストで読み込み・書き出し</h2><p class="fine">Pokémon Showdown と同じ形式（英語）です。対戦サイトなどで公開されているチームを貼り付けて読み込めます。</p>' +
@@ -1190,31 +1202,53 @@
     for (const mg of G.megas || []) for (const k in MODES) if (MODES[k].ab.includes(ABIL[mg[MG_AB]][0])) out.add(k);
     return [...out];
   }
-  function autoTeam(g, rule) {
-    // 6割くらいのチームは、天候・フィールドを軸にする（起こす役を1匹入れ、その天候で強くなる仲間を優先する）
-    const modes = availableModes(g);
-    BT.theme = modes.length && Math.random() < 0.6 ? modes[Math.floor(Math.random() * modes.length)] : '';
+  // keep：今のチームと同じ並びで、残す（固定した）ポケモンの型か null。残したポケモンは位置も型もそのままにする
+  function autoTeam(g, rule, keep) {
+    // 6割くらいのチームは、天候・フィールドを軸にする（起こす役を1匹入れ、その天候で強くなる仲間を優先する）。
+    // 固定したポケモンが天候・フィールドを起こす特性なら、それを軸にする
+    const modes = availableModes(g), kept = (keep || []).filter(Boolean);
+    const fixedMode = teamForms(kept, g).map(f => Object.keys(MODES).find(k => MODES[k].ab.includes(f.ability))).find(Boolean);
+    BT.theme = fixedMode || (modes.length && Math.random() < 0.6 ? modes[Math.floor(Math.random() * modes.length)] : '');
     BT.dbl = rule === 'doubles';
-    try { return buildTeam(g, rule); } finally { BT.theme = ''; BT.dbl = false; }
+    try { return buildTeam(g, rule, keep); } finally { BT.theme = ''; BT.dbl = false; }
   }
-  function buildTeam(g, rule) {
+  function lockedForm(g, s, dbl) {          // 固定したポケモン：評価には実際の型（特性・メガストーン・技）を使う
+    const G = GD[g], sp = G.byPs.get(s.sp);
+    if (!sp) return null;
+    const mg = (G.megas || []).find(m => ITEMS[m[MG_ITEM]][IT_ID] === s.item && m[MG_BASE] === s.sp) || null;
+    const f = formOf(g, sp, mg, dbl);
+    if (s.ability) { f.baseAbility = s.ability; if (!mg) f.ability = s.ability; }
+    f.setter = !!BT.theme && MODES[BT.theme].ab.includes(f.ability);
+    f.bt = BT.theme ? benefitOf(f.ability, [f.t1, f.t2], new Set(s.moves || []), BT.theme) : 0;
+    // ダブル：持っている「味方にも当たる全体技」のタイプ（仲間に、その技を受けないポケモンを選ぶため）
+    f.allyTypes = dbl ? [...new Set((s.moves || []).map(id => mById.get(id)).filter(m => m && m[MV_CAT] && m[MV_TGT] === 'allAdjacent').map(m => m[MV_TYPE]))] : [];
+    return f;
+  }
+  function buildTeam(g, rule, keep) {
     const G = GD[g], dbl = rule === 'doubles';
+    const slots = (keep || []).slice(0, 6), fixedSets = slots.filter(Boolean);
+    const fixed = fixedSets.map(s => lockedForm(g, s, dbl)).filter(Boolean);
+    const total = fixed.length + 6 - fixedSets.length;          // 固定した分 ＋ 選び直す分
+    if (fixedSets.length >= 6) return fixedSets;
     const pool = G.species.filter(sp => !sp[SP_NFE] && !sp[SP_EVENT]).map(sp => formOf(g, sp, null, dbl)).filter(f => f.bst >= 420 && abilRating(f.ability) >= 0);
     const restr = t => t.filter(f => f.sp[SP_RESTR]).length;
     const megaPool = (G.megas || []).map(mg => { const sp = G.byPs.get(mg[MG_BASE]); return sp ? formOf(g, sp, mg, dbl) : null; }).filter(Boolean);
     let best = null, bestS = -Infinity;
-    const nMega = megaPool.length ? (Math.random() < 0.5 ? 1 : 2) : 0;
+    // メガシンカは1〜2匹（固定したポケモンにメガシンカがいれば、その分を減らす）
+    const nMega = megaPool.length ? Math.max(0, (Math.random() < 0.5 ? 1 : 2) - fixed.filter(f => f.mega).length) : 0;
     for (let it = 0; it < 60; it++) {
-      const team = [], nums = new Set();
-      while (team.length < nMega) {
-        const c = weightedPick(megaPool.filter(f => !nums.has(f.num)), f => Math.exp(f.q * 3) * (f.setter || f.bt >= 0.6 ? 3 : 1));
+      const team = fixed.slice(), nums = new Set(team.map(f => f.num));
+      for (let k = 0; k < nMega && team.length < total; k++) {
+        const cands = megaPool.filter(f => !nums.has(f.num));
+        if (!cands.length) break;
+        const c = weightedPick(cands, f => Math.exp(f.q * 3) * (f.setter || f.bt >= 0.6 ? 3 : 1));
         team.push(c); nums.add(c.num);
       }
-      if (BT.theme && !team.some(f => f.setter)) {       // 天候・フィールドを起こす役を1匹
+      if (BT.theme && !team.some(f => f.setter) && team.length < total) {       // 天候・フィールドを起こす役を1匹
         const cands = pool.filter(f => f.setter && !nums.has(f.num) && !(restr(team) >= G.restrictedLimit && f.sp[SP_RESTR]));
         if (cands.length) { const c = weightedPick(cands, f => Math.exp(f.q * 3)); team.push(c); nums.add(c.num); }
       }
-      while (team.length < 6) {
+      while (team.length < total) {
         const full = restr(team) >= G.restrictedLimit;
         const cands = pool.filter(f => !nums.has(f.num) && !(full && f.sp[SP_RESTR])).sort(() => Math.random() - 0.5).slice(0, 60);
         const base = teamScore(team);
@@ -1225,8 +1259,15 @@
       const sc = teamScore(team) + Math.random() * 0.2;
       if (sc > bestS) { bestS = sc; best = team; }
     }
-    const used = new Set();
-    return best.map(f => makeSet(g, f, dbl, used, best));
+    const used = new Set(fixedSets.map(s => s.item).filter(Boolean));   // 同じ持ち物は1つまで（固定したポケモンの持ち物も数える）
+    const fresh = best.slice(fixed.length).map(f => makeSet(g, f, dbl, used, best));
+    if (!fixedSets.length) return fresh;
+    const out = [];                                                  // 固定したポケモンは元の位置のまま、空いた位置に入れる
+    for (let i = 0; i < 6; i++) {
+      if (slots[i]) out.push(slots[i]);
+      else if (fresh.length) out.push(fresh.shift());
+    }
+    return out;
   }
 
   function teamForms(t, g) {              // 表示用：メガストーンを持つポケモンはメガシンカ後の姿で見る
@@ -2432,8 +2473,23 @@
       if (sm) { S.simTeam = sm.dataset.simteam; save(); location.hash = '#/sim'; return; }
       const dp = e.target.closest('[data-dupteam]');
       if (dp) { const t = teamById(dp.dataset.dupteam), c = addTeam(t.game, t.rule, uniqueName(t.name + ' のコピー'), JSON.parse(JSON.stringify(t.sets))); save(); location.hash = `#/team/${c.id}`; return; }
+      const lk = e.target.closest('[data-lock]');
+      if (lk) {
+        const t = teamById(lk.dataset.locktid), s = t && t.sets[+lk.dataset.lock];
+        if (s) {
+          if (s.lock) delete s.lock; else s.lock = true;
+          save(); renderTeam(t.id);
+          const again = V.team.querySelector(`[data-lock="${lk.dataset.lock}"]`);
+          if (again) again.focus({ preventScroll: true });
+        }
+        return;
+      }
       const at = e.target.closest('[data-autoteam]');
-      if (at) { const t = teamById(at.dataset.autoteam); t.sets = autoTeam(t.game, t.rule); save(); renderTeam(t.id); return; }
+      if (at) {
+        const t = teamById(at.dataset.autoteam);
+        t.sets = autoTeam(t.game, t.rule, t.sets.some(s => s.lock) ? t.sets.map(s => (s.lock ? s : null)) : null);
+        save(); renderTeam(t.id); return;
+      }
       const dl = e.target.closest('[data-delteam]');
       if (dl) {
         if (dl.dataset.sure !== '1') { dl.dataset.sure = '1'; dl.textContent = '本当に削除する'; return; }
@@ -2651,8 +2707,17 @@
           teamById(s.you).sets = autoTeam(S.game, S.rule);
           s.opp = 'auto'; S.autoPrev[key()] = autoTeam(S.game, S.rule); S.autoUsed[key()] = false;
         },
-        autoTeamCheck(game, rule) {
-          const t = autoTeam(game, rule), G = GD[game], lim = LIMIT(game), fs = teamForms(t, game);
+        autoTeamCheck(game, rule, lockN) {
+          // lockN を渡すと、おまかせのチームから lockN 匹を固定して作り直し、固定したポケモンが位置も型もそのままか確かめる
+          let t = autoTeam(game, rule), lockIdx = [], keptSame = null;
+          if (lockN) {
+            lockIdx = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5).slice(0, lockN).sort();
+            const keep = t.map((s, i) => (lockIdx.includes(i) ? Object.assign({}, s, { lock: true }) : null));
+            const before = JSON.stringify(keep);
+            t = autoTeam(game, rule, keep);
+            keptSame = lockIdx.every(i => t[i] === keep[i]) && JSON.stringify(keep) === before;
+          }
+          const G = GD[game], lim = LIMIT(game), fs = teamForms(t, game);
           const problems = [];
           const nums = new Set(t.map(s => G.byPs.get(s.sp)[SP_NUM])), items = t.map(s => s.item).filter(Boolean);
           if (t.length !== 6) problems.push('6匹でない');
@@ -2678,7 +2743,8 @@
             if (/すばやさ重視/.test(s.note) && (s.evs[5] !== lim.max || (up !== 5 && !/両刀/.test(s.note) && up !== 5))) problems.push('すばやさ: ' + s.sp);
           });
           const th = themeOf(t, game);
-          return { problems, coverage: coverOf(fs).ratio, megas, roles, theme: th ? th.mode : '', packed: PSEngine.Teams.pack(t.map(s => toPS(s, game))) };
+          return { problems, coverage: coverOf(fs).ratio, megas, roles, theme: th ? th.mode : '', packed: PSEngine.Teams.pack(t.map(s => toPS(s, game))),
+            lockIdx, keptSame };
         },
         randomCoverage(game) {           // 比較用：ルール上使えるものから無作為に選んだ6匹の補完率
           const G = GD[game], sp = G.species.filter(s => !s[SP_NFE]).sort(() => Math.random() - 0.5), out = [], nums = new Set();

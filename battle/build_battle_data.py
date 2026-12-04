@@ -32,7 +32,8 @@ OUT.mkdir(exist_ok=True)
 
 norm = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())
 # Showdown と PokeAPI で呼び方が違う姿（前方一致でも拾えないもの）
-ALIAS = {"rockruffdusk": "rockruffowntempo", "meowsticmmega": "meowsticmalemega", "meowsticfmega": "meowsticfemalemega"}
+ALIAS = {"rockruffdusk": "rockruffowntempo", "meowsticmmega": "meowsticmalemega", "meowsticfmega": "meowsticfemalemega",
+         "greninjabond": "greninjabattlebond"}
 
 
 def rows(name):

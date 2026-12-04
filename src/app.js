@@ -1212,7 +1212,9 @@
     const upd = ((data.meta && data.meta.updated) || '').slice(0, 10);
     $('asof').textContent = `種族値・技・特性（${upd} 時点のデータ）`;
     $('src-line').innerHTML = `データ：<a href="https://github.com/PokeAPI/pokeapi" target="_blank" rel="noopener">PokeAPI</a>` +
-      `（GitHub 上の CSV、${esc(upd)} 時点）から作成。ポケモン ${fmt(P.length)} 件、技 ${fmt(M.length)} 件、特性 ${fmt(A.length)} 件。`;
+      `（${esc(upd)} 時点）・<a href="https://github.com/smogon/pokemon-showdown" target="_blank" rel="noopener">Pokémon Showdown</a>。非公式のファンツールです。`;
+    $('src-count').textContent = `PokeAPI の GitHub 上の CSV から作成。ポケモン ${fmt(P.length)} 件、技 ${fmt(M.length)} 件、特性 ${fmt(A.length)} 件。` +
+      '技の効果と発動確率は Pokémon Showdown のデータです。';
     buildTypeGrid(); syncGame(); syncTabs(); buildCtrls();
     wire();
     update(false);

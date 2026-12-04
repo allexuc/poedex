@@ -89,6 +89,16 @@ h2.sec { font-family: var(--font-display); font-weight: 400; font-size: 19px; ma
 .slot .meta { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
 .slot .mv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; font-size: 13px; margin-top: 4px; }
 .slot.empty { border-style: dashed; color: var(--ink-2); text-align: center; font-weight: 700; }
+/* チーム画面：各ポケモンの右の「固定」（おまかせで作り直しても残す） */
+.slots.lockable li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.slots.lockable li > .slot.empty { grid-column: 1 / -1; }
+.lockbtn { appearance: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 50px; padding: 6px 0;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink-2); font-size: 11px; font-weight: 700; cursor: pointer; }
+.lockbtn svg { width: 20px; height: 20px; }
+.lockbtn:hover { border-color: var(--ink-2); color: var(--ink); }
+.lockbtn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.slots.lockable li.locked .slot { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.lockhint { margin-top: 6px; }
 textarea.paste { width: 100%; min-height: 260px; padding: 10px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--card); font-family: var(--font-num); font-size: 13px; line-height: 1.5; }
 
 /* ---- 1体の編集 ----------------------------------------------------- */
@@ -251,6 +261,13 @@ footer { margin-top: 30px; padding-top: 14px; border-top: 1px solid var(--line);
 footer p { margin: 0 0 8px; }
 footer details { margin-top: 6px; }
 footer summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+footer .notes { margin-top: 4px; }
+footer .notes > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; list-style: none; color: var(--ink-2); }
+footer .notes > summary::-webkit-details-marker { display: none; }
+footer .notes > summary::before { content: ""; flex: 0 0 auto; width: 7px; height: 7px; margin: 0 2px 3px 3px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
+footer .notes[open] > summary::before { transform: rotate(45deg); margin-bottom: 4px; }
+footer .notes > summary:hover { color: var(--ink); }
 footer pre { white-space: pre-wrap; font-size: 11px; line-height: 1.6; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; }
 @media (min-width: 560px) { .masthead h1 { font-size: 30px; } .pv { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 
@@ -264,8 +281,7 @@ footer pre { white-space: pre-wrap; font-size: 11px; line-height: 1.6; backgroun
 
 /* チームの名前・ブックマーク・一覧の見出し */
 input.tname { width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 16px; font-weight: 700; }
-.bmk { color: #B7791F; margin-right: 4px; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bmk { color: #F2C14E; } }
+.bmk { color: var(--star, #B7791F); margin-right: 4px; }
 .plist li.hd { padding: 14px 6px 6px; font-size: 12.5px; font-weight: 700; color: var(--ink-2); border: 0; }
 .team > .sel { display: block; margin: 4px 0 10px; }
 .team > .sel select { width: 100%; }

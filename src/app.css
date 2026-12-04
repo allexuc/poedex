@@ -307,6 +307,13 @@ footer ul { margin: 0 0 8px; padding-left: 1.2em; }
 footer details { margin-top: 6px; }
 footer summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 footer pre { white-space: pre-wrap; font-size: 11px; line-height: 1.6; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; }
+footer .notes { margin-top: 4px; }
+footer .notes > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; list-style: none; color: var(--ink-2); }
+footer .notes > summary::-webkit-details-marker { display: none; }
+footer .notes > summary::before { content: ""; flex: 0 0 auto; width: 7px; height: 7px; margin: 0 2px 3px 3px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
+footer .notes[open] > summary::before { transform: rotate(45deg); margin-bottom: 4px; }
+footer .notes > summary:hover { color: var(--ink); }
 
 @media (min-width: 560px) {
   .tchip { height: 44px; font-size: 19px; }
@@ -410,8 +417,7 @@ footer pre { white-space: pre-wrap; font-size: 11px; line-height: 1.6; backgroun
 @media (prefers-reduced-motion: no-preference) { .flash { animation: pd-flash 0.7s ease-out; } }
 
 /* ブックマーク・チームに追加 */
-.bmk { color: #B7791F; margin-right: 4px; font-weight: 700; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bmk { color: #F2C14E; } }
+.bmk { color: var(--star, #B7791F); margin-right: 4px; font-weight: 700; }
 .pacts { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
 .pbtn { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-weight: 700; font-size: 14px; cursor: pointer; }
 .pbtn[aria-pressed="true"], .pbtn[aria-expanded="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
