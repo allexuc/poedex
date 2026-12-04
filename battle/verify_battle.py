@@ -9,6 +9,12 @@ B = Path(__file__).resolve().parent
 URL = (B.parent / "build" / "app.html").as_uri()   # 図鑑とバトルを1つにまとめたページ
 SHOTS = B / "shots"
 results = []
+# 検証に使うルールは、ビルドが選んだもの（formats.json の auto: で、いちばん新しいレギュレーション）に合わせる。
+# ルール名を決め打ちすると、新しいレギュレーションが出たときに古いルールで検証して失敗する
+FMT = {g: {r: f["id"] for r, f in G["formats"].items()}
+       for g, G in json.loads((B / "ps-data.json").read_text(encoding="utf-8"))["games"].items()}
+# ページの中で Showdown のデータ（Dex）を引くときのルール。存在しないルールだと別の世代のデータになるので止める
+DEX_JS = "PSEngine.Dex.forFormat((id => { const f = PSEngine.Dex.formats.get(id); if (!f.exists) throw new Error('unknown format ' + id); return f; })(%s[g].doubles))" % json.dumps(FMT)
 
 
 def check(name, got, want):
@@ -387,7 +393,7 @@ def check_move_logic(b):
     # 味方を巻き込まずに相手2匹に当たる技を持つポケモンの割合：相手全体の技（ふぶき・ねっぷう・いわなだれ など）と、
     # 受けられる仲間（ひこう・ふゆう・ちょすい など）がいるときの じしん・なみのり。シングルは相手全体の技だけを数える
     JS = """([g, r, n]) => {
-      const D = PSEngine.Dex.forFormat(PSEngine.Dex.formats.get(g === 'ch' ? 'gen9championsvgc2026regmc' : 'gen9vgc2025regi'));
+      const D = __DEX__;
       const IMM = { Ground: ['levitate', 'eartheater'], Water: ['waterabsorb', 'stormdrain', 'dryskin'], Electric: ['voltabsorb', 'lightningrod', 'motordrive'],
         Fire: ['flashfire', 'wellbakedbody'], Grass: ['sapsipper'] };
       const safe = (s, type) => {
@@ -406,7 +412,7 @@ def check_move_logic(b):
         });
       }
       return hit / sets;
-    }"""
+    }""".replace("__DEX__", DEX_JS)
     for g in ("ch", "sv"):
         sg, db = pg.evaluate(JS, [g, "singles", 20]), pg.evaluate(JS, [g, "doubles", 20])
         print(f"  {g}：味方を巻き込まずに相手2匹に当たる技を持つポケモン シングル {sg:.0%}・ダブル {db:.0%}")
@@ -434,7 +440,7 @@ def check_move_logic(b):
 
 
 ALLY_JS = """([g, n]) => {
-  const D = PSEngine.Dex.forFormat(PSEngine.Dex.formats.get(g === 'ch' ? 'gen9championsvgc2026regmc' : 'gen9vgc2025regi'));
+  const D = __DEX__;
   const IMM = { Ground: ['levitate', 'eartheater'], Water: ['waterabsorb', 'stormdrain', 'dryskin'], Electric: ['voltabsorb', 'lightningrod', 'motordrive'],
     Fire: ['flashfire', 'wellbakedbody'], Grass: ['sapsipper'] };
   const safe = (s, type) => {
@@ -453,7 +459,7 @@ ALLY_JS = """([g, n]) => {
     });
   }
   return { users, ok };
-}"""
+}""".replace("__DEX__", DEX_JS)
 CPU6 = ("Garchomp @ Life Orb\nAbility: Rough Skin\n- Earthquake\n- Dragon Claw\n- Rock Slide\n- Protect\n\n"
         "Corviknight @ Leftovers\nAbility: Pressure\n- Brave Bird\n- Body Press\n- Protect\n\n"
         "Metagross @ Sitrus Berry\nAbility: Clear Body\n- Meteor Mash\n- Protect\n\n"
@@ -949,8 +955,8 @@ def main():
         print("■ おまかせ編成（中身）")
         ctx = new_context(b, viewport={"width": 390, "height": 844})
         pg, errs = open_page(ctx, "?autotest=1")
-        FID = {("ch", "singles"): "gen9championsbssregmc", ("ch", "doubles"): "gen9championsvgc2026regmc",
-               ("sv", "singles"): "gen9bssregi", ("sv", "doubles"): "gen9vgc2025regi"}
+        FID = {(g, r): FMT[g][r] for g in ("ch", "sv") for r in ("singles", "doubles")}
+        print("  ルール：", "、".join(FID.values()))
         packed = {}
         for (g, r), fid in FID.items():
             res = [pg.evaluate("([g, r]) => __bt.autoTeamCheck(g, r)", [g, r]) for _ in range(25)]
