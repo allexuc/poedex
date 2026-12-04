@@ -67,6 +67,64 @@ def rows(name):
         return list(csv.DictReader(f))
 
 
+# Showdown と PokeAPI で識別子の表記が違うもの（battle/build_battle_data.py と同じ）
+PS_ALIAS = {"rockruffdusk": "rockruffowntempo", "meowsticmmega": "meowsticmalemega", "meowsticfmega": "meowsticfemalemega",
+            "greninjabond": "greninjabattlebond", "mausholdfour": "mausholdfamilyoffour"}
+
+
+def showdown_champions(ps, pokemon_rows, move_rows, form_rows=()):
+    """Pokémon Showdown のチャンピオンズのデータ（battle/ps-data.json）から、
+    {PokeAPI の pokemon_id: 覚える技の move_id の集合} と、対応が見つからなかった名前を返す。
+
+    PokeAPI はゲームの更新（追加ポケモン・追加技）の反映が遅れることがあるため、図鑑のチャンピオンズの
+    覚える技を、対戦と同じ Showdown のデータで補うのに使う。名前の対応は build_battle_data.py と同じ考え方
+    （識別子の一致 → 別名 → 同じ図鑑番号の中で前方一致するもののうち一番近い1つ → 基本の姿は図鑑番号）。
+    メガシンカの姿は、元の姿と同じ技を覚える。見た目だけの姿（ビビヨンの模様など。PokeAPI では pokemon_forms だけにある）は
+    元の姿と同じ技なので、対応が見つからない名前には含めない。"""
+    G = (ps.get("games") or {}).get("ch")
+    if not G:
+        return {}, []
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+    by_ident = {norm(r["identifier"]): int(r["id"]) for r in pokemon_rows}
+    by_dex = defaultdict(list)
+    for r in pokemon_rows:
+        by_dex[int(r["species_id"])].append((norm(r["identifier"]), int(r["id"]), r["is_default"] == "1"))
+    move_id = {norm(r["identifier"]): int(r["id"]) for r in move_rows if int(r["id"]) < 10000}
+    cosmetic = {norm(r["identifier"]) for r in form_rows}
+
+    def find(sid, num, base, forme):
+        sid = norm(sid)
+        if sid in by_ident:
+            return by_ident[sid]
+        if PS_ALIAS.get(sid) in by_ident:
+            return by_ident[PS_ALIAS[sid]]
+        if not forme:
+            return next((pid for i, pid, d in by_dex.get(num, []) if d), None)
+        cands = sorted((abs(len(i) - len(sid)), i, pid) for i, pid, _ in by_dex.get(num, [])
+                       if i != norm(base) and (i.startswith(sid) or sid.startswith(i)))
+        if cands and (len(cands) == 1 or cands[0][0] < cands[1][0]):
+            return cands[0][2]
+        return None
+
+    out, unmatched, by_name = defaultdict(set), [], {}
+    for s in G["species"]:
+        mids = {move_id[m] for m in s["moves"] if m in move_id}
+        by_name[s["name"]] = mids
+        pid = find(s["id"], s["num"], s["base"], s["forme"])
+        if pid is None:
+            if not any(c.startswith(norm(s["id"])) for c in cosmetic):   # アメザイクのクリームなど、組み合わせで名前が付く姿も
+                unmatched.append(s["name"])
+        else:
+            out[pid] |= mids
+    for mg in G.get("megas", []):
+        pid = by_ident.get(norm(mg["forme"])) or by_ident.get(PS_ALIAS.get(norm(mg["forme"]), ""))
+        if pid is None or mg["base"] not in by_name:
+            unmatched.append(mg["forme"])
+        else:
+            out[pid] |= by_name[mg["base"]]
+    return dict(out), unmatched
+
+
 def names(table, key, lang, col="name"):
     return {r[key]: r[col] for r in rows(table) if r["local_language_id"] == lang}
 
@@ -194,6 +252,23 @@ def main():
         if g:
             learn[(g, int(r["pokemon_id"]))].add((int(r["move_id"]), int(r["pokemon_move_method_id"]),
                                                    int(r["level"] or 0)))
+    # チャンピオンズは、PokeAPI に未反映の追加（追加ポケモン・追加技）を Showdown のデータで補う。
+    # 技を足すだけで、PokeAPI にしかない技は消さない。覚え方は PokeAPI のチャンピオンズと同じ「覚えられる技」（12）
+    ps_path = ROOT / "battle" / "ps-data.json"
+    if ps_path.exists():
+        ps_learn, ps_unmatched = showdown_champions(json.loads(ps_path.read_text(encoding="utf-8")), rows("pokemon"), rows("moves"),
+                                                     rows("pokemon_forms"))
+        new_mon = sum(1 for pid in ps_learn if not learn[("ch", pid)])
+        n_add = 0
+        for pid, mids in ps_learn.items():
+            have = {m for m, _, _ in learn[("ch", pid)]}
+            for m in mids - have:
+                learn[("ch", pid)].add((m, 12, 0))
+                n_add += 1
+        print(f"チャンピオンズの技を Showdown で補った分: {n_add}件（PokeAPI に技データがなかったポケモン {new_mon}匹）"
+              f"{'。対応が見つからない名前: ' + ', '.join(ps_unmatched) if ps_unmatched else ''}")
+    else:
+        print("注意: battle/ps-data.json がないため、チャンピオンズの覚える技は PokeAPI のデータだけです", file=sys.stderr)
 
     raw = []
     for r in rows("pokemon"):

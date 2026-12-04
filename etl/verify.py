@@ -319,6 +319,107 @@ def verify_calc(b):
     dark.close()
 
 
+
+def rgb(hexc):
+    h = hexc.lstrip("#")
+    return "rgb({}, {}, {})".format(*(int(h[i:i + 2], 16) for i in (0, 2, 4)))
+
+
+def verify_themes(b):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import themes
+    check("どの配色も、文字と背景のコントラストが基準以上", themes.contrast_report(), [])
+    # 端末がダークモードでも、選んだ配色が優先される（明るい配色を選べば明るくなる）
+    ctx = new_context(b, viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True, color_scheme="dark")
+    pg, errs = open_page(ctx)
+    pg.tap("#theme-btn")
+    check("配色のパネルが開く", [pg.is_visible("#theme-panel"), pg.get_attribute("#theme-btn", "aria-expanded")], [True, "true"])
+    check("最初は「自動」（端末の設定）", pg.get_attribute('[data-theme-pick="auto"]', "aria-pressed"), "true")
+    pg.screenshot(path=str(SHOTS / "m_theme_panel.png"))
+    keys = [themes.var(k) for k in themes.KEYS]
+    bad = []
+    for tid, label, kind, c in themes.THEMES:
+        pg.tap(f'[data-theme-pick="{tid}"]')
+        got = pg.evaluate("ks => { const s = getComputedStyle(document.documentElement); return ks.map(k => s.getPropertyValue(k).trim().toUpperCase()); }", keys)
+        want = [c[k].upper() for k in themes.KEYS]
+        if got != want:
+            bad.append((tid, [(k, g, w) for k, g, w in zip(keys, got, want) if g != w][:3]))
+        if pg.evaluate("getComputedStyle(document.body).backgroundColor") != rgb(c["paper"]):
+            bad.append((tid, "背景"))
+        if pg.get_attribute(f'[data-theme-pick="{tid}"]', "aria-pressed") != "true":
+            bad.append((tid, "aria-pressed"))
+    check(f"{len(themes.THEMES)}種類の配色：どれも全部の色が その配色の値になる", bad, [])
+    pg.tap('[data-theme-pick="sepia"]')
+    pg.reload(); pg.wait_for_selector("html[data-pd-ready='1']")
+    check("選んだ配色は、開き直しても残る", [pg.get_attribute("html", "data-theme"), pg.get_attribute('[data-theme-pick="sepia"]', "aria-pressed")], ["sepia", "true"])
+    pg.goto(URL + "#/b"); pg.wait_for_selector("html[data-bt-ready='1'] #v-setup .card")
+    check("対戦の画面も同じ配色（カードの色）", pg.eval_on_selector("#v-setup .card", "e => getComputedStyle(e).backgroundColor"),
+          rgb(themes.BY_ID["sepia"][3]["card"]))
+    pg.goto(URL + "#/"); pg.wait_for_selector("#list .row")
+    pg.tap("#theme-btn"); pg.tap('[data-theme-pick="auto"]')
+    check("「自動」に戻すと端末の設定（ダーク）になる", [pg.get_attribute("html", "data-theme"), pg.evaluate("getComputedStyle(document.body).backgroundColor")],
+          [None, rgb(themes.BY_ID["dark"][3]["paper"])])
+    pg.keyboard.press("Escape")
+    check("Esc で配色のパネルが閉じる", [pg.is_visible("#theme-panel"), pg.get_attribute("#theme-btn", "aria-expanded")], [False, "false"])
+    pg.tap("#theme-btn"); pg.tap("#list-view .masthead h1")
+    check("パネルの外を押すと閉じる（画面は切り替わらない）", [pg.is_visible("#theme-panel"), pg.evaluate("location.hash")], [False, "#/"])
+    check("エラーなし（配色）", errs, [])
+    ctx.close()
+
+
+def verify_notes(b):
+    ctx = new_context(b, viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    pg, errs = open_page(ctx, "#/p/445")
+    d = "#pd footer details.notes"
+    opened = lambda sel: pg.eval_on_selector(sel, "e => e.open")
+    check("図鑑：注釈は最初は閉じていて、出典の1行だけ見える",
+          [opened(d), pg.is_visible("#pd footer .notes ul"), pg.is_visible("#src-line")], [False, False, True])
+    pg.tap(d + " > summary")
+    check("図鑑：押すと開く", [opened(d), pg.is_visible("#pd footer .notes ul")], [True, True])
+    pg.reload(); pg.wait_for_selector("html[data-pd-ready='1']")
+    check("図鑑：開いたままなら、開き直しても開いている", opened(d), True)
+    pg.tap(d + " > summary")
+    pg.reload(); pg.wait_for_selector("html[data-pd-ready='1']")
+    check("図鑑：閉じたら、開き直しても閉じている", opened(d), False)
+    pg.goto(URL + "#/b"); pg.wait_for_selector("html[data-bt-ready='1'] #v-setup footer")
+    bd = "#bt footer details.notes"
+    check("対戦：注釈は最初は閉じている", [opened(bd), pg.is_visible("#fmt-names")], [False, False])
+    pg.tap(bd + " > summary")
+    check("対戦：押すと開き、ルール名が見える", [opened(bd), pg.is_visible("#fmt-names"), "Reg" in pg.inner_text("#fmt-names")], [True, True, True])
+    check("エラーなし（注釈）", errs, [])
+    ctx.close()
+
+
+def verify_champions_learnsets(b):
+    import csv
+    from collections import defaultdict
+    sys.path.insert(0, str(ROOT / "etl"))
+    import build_data
+    ps = json.loads((ROOT / "battle/ps-data.json").read_text(encoding="utf-8"))
+    rows = lambda n: list(csv.DictReader(open(ROOT / "cache" / f"{n}.csv", encoding="utf-8")))
+    learn, _ = build_data.showdown_champions(ps, rows("pokemon"), rows("moves"), rows("pokemon_forms"))
+    have = defaultdict(set)
+    for pid, mid in DB.execute("select pokemon_id, move_id from learnsets where game='ch'"):
+        have[pid].add(mid)
+    kept = {r[0] for r in DB.execute("select id from pokemon")}
+    missing = [(pid, len(m - have[pid])) for pid, m in learn.items() if pid in kept and m - have[pid]]
+    check("Showdown のチャンピオンズで覚える技が、図鑑のチャンピオンズの技にすべて入っている", missing[:5], [])
+    no_ch = [pid for pid in learn if pid in kept and not have[pid]]
+    check("チャンピオンズで使えるポケモン（Showdown）は、図鑑でもチャンピオンズの技データがある", no_ch[:5], [])
+    ctx = new_context(b, viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    pg, errs = open_page(ctx)
+    pg.tap('#game-seg [data-game="ch"]')
+    pg.fill("#q", "ラティオス"); settle(pg)
+    want = q1("select count(*) from pokemon p where p.name like '%ラティオス%' "
+              "and exists (select 1 from learnsets l where l.game='ch' and l.pokemon_id=p.id)")
+    check("チャンピオンズで絞り込んで「ラティオス」（追加されたポケモンとメガシンカ）", [count(pg), want >= 2], [want, True])
+    latios = q1("select id from pokemon where ident='latios'")
+    pg.goto(URL + f"#/p/{latios}"); pg.wait_for_selector("#detail-view h3"); settle(pg, 300)
+    check("ラティオスの詳細：チャンピオンズの覚える技を選べる", pg.locator('[data-lsgame="ch"]').count() == 1 and pg.is_enabled('[data-lsgame="ch"]'), True)
+    check("エラーなし（チャンピオンズの技）", errs, [])
+    ctx.close()
+
+
 def main():
     print("■ 実数値の計算式（@smogon/calc と照合）")
     check_formula()
@@ -538,6 +639,13 @@ def main():
         pg.goto(URL + "#/p/445"); pg.wait_for_selector("html[data-pd-ready='1']"); settle(pg, 500)
         pg.screenshot(path=str(SHOTS / "m_dark_detail.png"))
         dark.close()
+
+        print("■ 配色の切り替え")
+        verify_themes(b)
+        print("■ 画面下の注釈（開閉）")
+        verify_notes(b)
+        print("■ チャンピオンズの覚える技（PokeAPI に未反映の分を Showdown で補う）")
+        verify_champions_learnsets(b)
 
         print("■ 実数値の画面（実ブラウザ）")
         verify_calc(b)

@@ -62,18 +62,23 @@
 
   <footer>
     <p id="src-line">データ: PokeAPI</p>
+    <details class="notes" data-fold="pd-notes">
+    <summary>注意書き・データについて</summary>
+    <p id="src-count"></p>
     <ul>
       <li>覚える技は「スカーレット・バイオレット（DLC含む）」と「Pokémon Champions」のデータです。レジェンズZ-Aの覚える技は元データに未収録です。</li>
+      <li>Pokémon Champions の覚える技は、PokeAPI にまだ入っていない追加分（新しく使えるようになったポケモンや技）を、対戦画面と同じ Pokémon Showdown のデータで補っています。</li>
       <li>ゲームで絞り込むと、そのゲームの技データがあるポケモン・技・特性だけを表示します。</li>
       <li>性能（タイプ・種族値・特性・覚える技）がまったく同じで、見た目だけが違う姿（キョダイマックス、ぬしポケモン、メテノのコアの色など）は省いています。</li>
       <li>日本語の説明文や名前が元データにないものは、英語版の表記をそのまま表示しています。</li>
       <li>タイプ相性は、特性・持ち物・テラスタルなどを考慮していません。</li>
       <li>実数値の計算式（SV の通常の式、チャンピオンズの能力ポイントの式）は、@smogon/calc（Pokémon Showdown のダメージ計算ツール）の計算結果と照合しています。</li>
-      <li>非公式のファンツールです。ポケモン・Pokémon・キャラクター名は任天堂・クリーチャーズ・ゲームフリークの商標です。</li>
+      <li>ポケモン・Pokémon・キャラクター名は任天堂・クリーチャーズ・ゲームフリークの商標です。</li>
     </ul>
     <details>
       <summary>PokeAPI のライセンス</summary>
       <pre>/*__LICENSE__*/</pre>
+    </details>
     </details>
   </footer>
 </div>

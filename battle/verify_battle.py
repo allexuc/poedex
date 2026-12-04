@@ -584,6 +584,37 @@ def run_sim(pg, n=10):
     pg.wait_for_function("document.querySelector('#sim-go') && document.querySelector('#sim-go').textContent === '開始' && document.querySelector('.simres')",
                          timeout=240000)
 
+
+def check_lock_ui(b):
+    print("■ チーム：固定してから おまかせで作り直す")
+    ctx = new_context(b, viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    pg, errs = open_page(ctx, "#/teams")
+    pg.tap('[data-newteam="auto"]'); pg.wait_for_selector("#v-team [data-lock]")
+    names = lambda: pg.eval_on_selector_all("#v-team .slot .top", "els => els.map(e => e.firstChild.textContent)")
+    pressed = lambda: pg.eval_on_selector_all("#v-team [data-lock]", "els => els.map(e => e.getAttribute('aria-pressed'))")
+    before = names()
+    pg.tap('#v-team [data-lock="1"]'); pg.tap('#v-team [data-lock="4"]')
+    check("固定ボタンが押した状態になる（2匹）", pressed(), ["false", "true", "false", "false", "true", "false"])
+    check("固定した数の説明が出る", "固定した 2 匹" in pg.inner_text("#lock-hint"), True)
+    kept, changed = True, 0
+    for _ in range(3):
+        pg.tap("#v-team [data-autoteam]")
+        now = names()
+        kept = kept and now[1] == before[1] and now[4] == before[4] and len(now) == 6
+        changed += sum(now[i] != before[i] for i in (0, 2, 3, 5))
+    check("固定したポケモンは、作り直しても同じ位置に残る（3回）", kept, True)
+    check("固定していない枠は選び直される", changed > 0, True)
+    pg.reload(); pg.wait_for_selector("html[data-bt-ready='1'] #v-team [data-lock]")
+    check("開き直しても固定のまま（保存される）", pressed(), ["false", "true", "false", "false", "true", "false"])
+    for i in (0, 2, 3, 5):
+        pg.tap(f'#v-team [data-lock="{i}"]')
+    check("全員を固定すると「おまかせで作り直す」は押せない", pg.is_disabled("#v-team [data-autoteam]"), True)
+    pg.tap('#v-team [data-lock="0"]')
+    check("1匹外すと、また押せる", pg.is_disabled("#v-team [data-autoteam]"), False)
+    pg.screenshot(path=str(SHOTS / "team_lock.png"), full_page=True)
+    check("エラーなし（固定）", errs, [])
+    ctx.close()
+
 def check_records(b):
     print("■ 編成ごとの戦績")
     ctx = new_context(b, viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
@@ -824,6 +855,7 @@ def main():
         check_move_logic(b)
         check_slider_touch(b)
         check_records(b)
+        check_lock_ui(b)
         check_ally_safe(b)
 
         print("■ おまかせ編成（画面の操作）")
@@ -974,6 +1006,12 @@ def main():
             check(f"{g} {r}：天候・フィールドを軸にしたチームがある（起こす役に「役」の表示）",
                   [len(themed) > 0, all(any("役" in n for n in x["roles"]) for x in themed)], [True, True])
             packed[fid] = [x["packed"] for x in res]
+            lk = [pg.evaluate("([g, r, n]) => __bt.autoTeamCheck(g, r, n)", [g, r, 1 + k % 3]) for k in range(12)]
+            check(f"{g} {r}：1〜3匹を固定して作り直しても、固定した型は同じ位置のまま・ルールの食い違いなし",
+                  [all(x["keptSame"] for x in lk), sorted({p for x in lk for p in x["problems"]})], [True, []])
+            check(f"{g} {r}：固定して作り直したときのメガシンカの数（チャンピオンズは1〜2匹）",
+                  {x["megas"] for x in lk} <= ({1, 2} if g == "ch" else {0}), True)
+            packed[fid] += [x["packed"] for x in lk]
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump(packed, f)
         r = subprocess.run(["node", str(B / "validate-packed.js"), os.environ.get("PS_DIR", "/tmp/psfull"), f.name], capture_output=True, text=True)
