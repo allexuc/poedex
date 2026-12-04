@@ -48,10 +48,14 @@ def decl(c, kind):
 
 
 def css():
-    """data-theme ごとの変数。各ページの CSS（端末の設定に合わせる既定の配色）より後ろに置いて上書きする。"""
-    out = [":root { --star: %s; }" % BY_ID["light"][3]["star"],
-           "@media (prefers-color-scheme: dark) { :root:not([data-theme]) { --star: %s; } }" % BY_ID["dark"][3]["star"]]
-    out += [f':root[data-theme="{tid}"] {{ {decl(c, kind)} }}' for tid, _, kind, c in THEMES]
+    """data-palette（このページで選ぶ配色）ごとの変数。各ページの CSS より後ろに置いて上書きする。
+    「自動」は data-palette なし：端末の設定（prefers-color-scheme）か、埋め込み先が付ける data-theme="light|dark" に従う
+    （その2つは各ページの CSS がもともと持っている。ブックマークの星の色だけここで足す）。"""
+    L, D = BY_ID["light"][3]["star"], BY_ID["dark"][3]["star"]
+    out = [f":root {{ --star: {L}; }}",
+           f'@media (prefers-color-scheme: dark) {{ :root:not([data-theme="light"]) {{ --star: {D}; }} }}',
+           f':root[data-theme="dark"] {{ --star: {D}; }}']
+    out += [f':root[data-palette="{tid}"] {{ {decl(c, kind)} }}' for tid, _, kind, c in THEMES]
     return "\n".join(out)
 
 

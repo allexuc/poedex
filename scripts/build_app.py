@@ -86,12 +86,13 @@ SHELL_JS = r"""(() => {
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 保存できない環境でも、今の画面には効かせる */ } },
   };
 
-  // 配色：「自動」は端末の明るい・暗いの設定に合わせる。選んだ配色は保存し、次に開いたときは <head> の中で先に当てる
+  // 配色：「自動」は端末の明るい・暗いの設定（埋め込み先が付ける data-theme があればそれ）に合わせる。
+  // 選んだ配色は data-palette に入れて保存し、次に開いたときは <head> の中で先に当てる
   const THEME_KEY = 'app.theme', TC = /*__THEME_COLORS__*/{};
   const root = document.documentElement, btn = document.getElementById('theme-btn'), panel = document.getElementById('theme-panel');
   function applyTheme(t, save) {
     if (!TC[t]) t = 'auto';
-    if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);
+    if (t === 'auto') root.removeAttribute('data-palette'); else root.setAttribute('data-palette', t);
     for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.setAttribute('content', TC[t] || m.dataset.auto);
     for (const b of panel.querySelectorAll('[data-theme-pick]')) b.setAttribute('aria-pressed', String(b.dataset.themePick === t));
     if (save) store.set(THEME_KEY, t);
@@ -101,7 +102,7 @@ SHELL_JS = r"""(() => {
   panel.addEventListener('click', e => { const b = e.target.closest('[data-theme-pick]'); if (b) applyTheme(b.dataset.themePick, true); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { showPanel(false); btn.focus(); } });
   document.addEventListener('click', e => { if (!panel.hidden && !panel.contains(e.target) && !btn.contains(e.target)) showPanel(false); });
-  applyTheme(root.getAttribute('data-theme') || store.get(THEME_KEY) || 'auto', false);
+  applyTheme(store.get(THEME_KEY) || 'auto', false);
 
   // 画面下の注釈（<details data-fold>）は、開いた・閉じたを覚えておく（はじめは閉じておく）
   for (const d of document.querySelectorAll('details[data-fold]')) {
@@ -137,7 +138,7 @@ NAV = ('<nav class="appnav" id="appnav" aria-label="画面の切り替え"><a hr
 HEAD_THEME = ("<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"{l}\" data-auto=\"{l}\">\n"
               "<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"{d}\" data-auto=\"{d}\">\n"
               "<script>try{{var t=localStorage.getItem('app.theme');if(t&&t!=='auto'&&{ids}.indexOf(t)>=0)"
-              "document.documentElement.setAttribute('data-theme',t)}}catch(e){{}}</script>\n").format(
+              "document.documentElement.setAttribute('data-palette',t)}}catch(e){{}}</script>\n").format(
     l=themes.BY_ID["light"][3]["paper"], d=themes.BY_ID["dark"][3]["paper"], ids=json.dumps([t[0] for t in themes.THEMES]))
 
 

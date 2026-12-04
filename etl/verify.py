@@ -351,14 +351,23 @@ def verify_themes(b):
     check(f"{len(themes.THEMES)}種類の配色：どれも全部の色が その配色の値になる", bad, [])
     pg.tap('[data-theme-pick="sepia"]')
     pg.reload(); pg.wait_for_selector("html[data-pd-ready='1']")
-    check("選んだ配色は、開き直しても残る", [pg.get_attribute("html", "data-theme"), pg.get_attribute('[data-theme-pick="sepia"]', "aria-pressed")], ["sepia", "true"])
+    check("選んだ配色は、開き直しても残る", [pg.get_attribute("html", "data-palette"), pg.get_attribute('[data-theme-pick="sepia"]', "aria-pressed")], ["sepia", "true"])
+    # 埋め込み先（claude.ai のページなど）が data-theme="light|dark" を付けても、選んだ配色が優先される
+    pg.evaluate("document.documentElement.setAttribute('data-theme', 'dark')")
+    check("埋め込み先が data-theme を付けても、選んだ配色のまま", pg.evaluate("getComputedStyle(document.body).backgroundColor"),
+          rgb(themes.BY_ID["sepia"][3]["paper"]))
+    pg.evaluate("document.documentElement.removeAttribute('data-theme')")
     pg.goto(URL + "#/b"); pg.wait_for_selector("html[data-bt-ready='1'] #v-setup .card")
     check("対戦の画面も同じ配色（カードの色）", pg.eval_on_selector("#v-setup .card", "e => getComputedStyle(e).backgroundColor"),
           rgb(themes.BY_ID["sepia"][3]["card"]))
     pg.goto(URL + "#/"); pg.wait_for_selector("#list .row")
     pg.tap("#theme-btn"); pg.tap('[data-theme-pick="auto"]')
-    check("「自動」に戻すと端末の設定（ダーク）になる", [pg.get_attribute("html", "data-theme"), pg.evaluate("getComputedStyle(document.body).backgroundColor")],
+    check("「自動」に戻すと端末の設定（ダーク）になる", [pg.get_attribute("html", "data-palette"), pg.evaluate("getComputedStyle(document.body).backgroundColor")],
           [None, rgb(themes.BY_ID["dark"][3]["paper"])])
+    pg.evaluate("document.documentElement.setAttribute('data-theme', 'light')")
+    check("「自動」のときは、埋め込み先の data-theme（light）に従う", pg.evaluate("getComputedStyle(document.body).backgroundColor"),
+          rgb(themes.BY_ID["light"][3]["paper"]))
+    pg.evaluate("document.documentElement.removeAttribute('data-theme')")
     pg.keyboard.press("Escape")
     check("Esc で配色のパネルが閉じる", [pg.is_visible("#theme-panel"), pg.get_attribute("#theme-btn", "aria-expanded")], [False, "false"])
     pg.tap("#theme-btn"); pg.tap("#list-view .masthead h1")
