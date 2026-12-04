@@ -104,10 +104,12 @@ SHELL_JS = r"""(() => {
   document.addEventListener('click', e => { if (!panel.hidden && !panel.contains(e.target) && !btn.contains(e.target)) showPanel(false); });
   applyTheme(store.get(THEME_KEY) || 'auto', false);
 
-  // 画面下の注釈（<details data-fold>）は、開いた・閉じたを覚えておく（はじめは閉じておく）
+  // 画面下の注釈（<details data-fold>）は、開いた・閉じたを覚えておく（はじめは閉じておく）。
+  // 押した時点でも保存する（toggle イベントは少し遅れて届くので、すぐ開き直すと前の状態に戻ってしまうため）
   for (const d of document.querySelectorAll('details[data-fold]')) {
-    const k = 'app.fold.' + d.dataset.fold;
+    const k = 'app.fold.' + d.dataset.fold, sum = d.querySelector(':scope > summary');
     if (store.get(k) === '1') d.open = true;
+    if (sum) sum.addEventListener('click', () => store.set(k, d.open ? '0' : '1'));
     d.addEventListener('toggle', () => store.set(k, d.open ? '1' : '0'));
   }
 
