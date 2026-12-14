@@ -1,10 +1,10 @@
 {
-  "pokeapi": "2026-11-23T13:40:27Z",
-  "showdown": "51d66c4096cbc62343fd76d075810e5bf269a8d1",
+  "pokeapi": "2026-12-13T04:25:13Z",
+  "showdown": "bbd68c4f94134dda37434b8be0590e90b29db18a",
   "formats": {
     "ch": {
-      "singles": "gen9championsbssregmc",
-      "doubles": "gen9championsvgc2026regmc"
+      "singles": "gen9championsbssregmd",
+      "doubles": "gen9championsvgc2026regmd"
     },
     "sv": {
       "singles": "gen9bssregi",
@@ -12,8 +12,8 @@
     }
   },
   "counts": {
-    "pokemon": 1256,
+    "pokemon": 1257,
     "moves": 920,
-    "abilities": 314
+    "abilities": 315
   }
 }
